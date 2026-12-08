@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>신년 만다라트 계획표</title>
+<style>
+  :root{
+    --bg:#F2F3F5; --card:#FFFFFF; --line:#DCDFE5; --ink:#1F2937; --sub:#6B7280;
+    --navy:#1E3A5F; --soft:#E5E8EE; --fill:#B4C6E0; --accent:#2F5588;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;line-height:1.5;padding-bottom:40px}
+  .wrap{max-width:860px;margin:0 auto;padding:16px}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px}
+  button.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+  button:disabled{opacity:.4;cursor:default}
+  header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  h1{font-size:20px}
+  h1 select{border:0;background:var(--soft);border-radius:8px;padding:2px 6px}
+  #sync{font-size:12px;color:var(--sub)}
+  .total{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+  .total b{font-size:26px;color:var(--accent)}
+  .bar{height:10px;background:var(--soft);border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}
+  .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .tabs button{flex:1}
+  .tabs button.on{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+  .hint{font-size:13px;color:var(--sub);margin:8px 0}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+  /* 만다라트 격자 */
+  .grid9{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .block{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+  .cell{aspect-ratio:1;border:1px solid var(--line);border-radius:6px;padding:2px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;line-height:1.25;overflow:hidden;word-break:break-all;background:var(--card)}
+  .cell span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+  .cell.core{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:800}
+  .cell.sub{font-weight:700;border-color:#8C9BB3}
+  .cell.empty{color:#A7AEBA}
+  .cell.core.empty{color:#C9D3E3}
+  .zoom .block{gap:6px;max-width:520px;margin:0 auto}
+  .zoom .cell{font-size:14px;border-radius:12px;padding:6px}
+
+  /* 체크 목록 */
+  .group{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;padding:12px 14px}
+  .group h3{font-size:15px;display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
+  .item{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px dashed var(--line)}
+  .item .name{flex:1;word-break:break-all}
+  .item small{display:block;color:var(--sub);font-size:12px}
+  .item input[type=checkbox]{width:24px;height:24px;accent-color:var(--accent)}
+  .count button{width:38px;height:36px;padding:0;font-size:18px}
+
+  /* 월별 흐름 */
+  .chart{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 8px 8px;display:flex;gap:4px;height:240px;align-items:stretch}
+  .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:11px;color:var(--sub)}
+  .col .stick{width:70%;background:var(--fill);border-radius:6px 6px 0 0;min-height:2px}
+
+  /* 팝업 */
+  .modal{position:fixed;inset:0;background:rgba(17,24,39,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+  .modal.on{display:flex}
+  .box{background:var(--card);border-radius:18px;padding:18px;width:100%;max-width:460px;max-height:90vh;overflow:auto}
+  .box h2{font-size:17px;margin-bottom:10px}
+  .box input[type=text],.box input[type=url],.box input[type=number]{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff;margin-bottom:10px}
+  .box label{display:block;margin-bottom:8px}
+  .box ol{padding-left:20px;font-size:14px;margin-bottom:12px}
+  .box ol li{margin-bottom:6px}
+  .warn{background:var(--soft);border-radius:10px;padding:10px;font-size:13px;margin-bottom:12px}
+  .end{justify-content:flex-end;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><select id="year" aria-label="연도"></select> 만다라트 계획표</h1>
+    <span id="sync">이 기기에 저장 중</span>
+  </header>
+
+  <div class="total">
+    <div>전체 달성률 <b id="totalPct">0%</b></div>
+    <div class="bar"><i id="totalBar"></i></div>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="map" class="on">만다라트</button>
+    <button data-tab="check">체크하기</button>
+    <button data-tab="month">월별 흐름</button>
+  </nav>
+
+  <section id="tab-map">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <button id="viewBtn"></button>
+      <button id="backBtn">← 가운데로</button>
+    </div>
+    <div id="map"></div>
+    <p class="hint" id="mapHint"></p>
+  </section>
+  <section id="tab-check" hidden></section>
+  <section id="tab-month" hidden></section>
+
+  <p class="hint" style="margin-top:20px">내용 보관</p>
+  <div class="row">
+    <button id="imgBtn">이미지 저장</button>
+    <button id="backupBtn">백업</button>
+    <button id="restoreBtn">불러오기</button>
+    <button id="sheetBtn">구글 시트 연결(선택)</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+  <p class="hint">작성한 내용은 이 브라우저에만 저장됩니다. 방문 기록·사이트 데이터를 지우면 사라지니 가끔 백업해 주세요. 카카오톡 안에서 열었다면 Chrome이나 Safari로 열어 주세요.</p>
+</div>
+
+<div class="modal" id="modal"><div class="box" id="box"></div></div>
+
+<!-- 방문자가 복사해 가는 Apps Script 코드 -->
+<script type="text/plain" id="gas">
+// 만다라트 계획표 - 구글 시트 저장용 Apps Script
+const STORE = '데이터';   // 원본 저장 시트
+const VIEW = '만다라트';  // 사람이 보는 시트
+
+function doGet() {
+  return json_(read_());
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const req = JSON.parse(e.postData.contents);
+    const now = read_();
+    // 다른 기기가 먼저 저장했으면 덮어쓰지 않고 알려줌
+    if (!req.force && req.baseRev !== now.rev) {
+      return json_({ ok: false, conflict: true, rev: now.rev, data: now.data });
+    }
+    const text = JSON.stringify(req.data);
+    if (!req.data || text.length > 49000) return json_({ ok: false, error: '저장할 수 없는 내용입니다' });
+    const rev = now.rev + 1;
+    sheet_(STORE).getRange('A1:B1').setValues([[rev, text]]);
+    writeView_(req.data);
+    return json_({ ok: true, rev: rev });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function read_() {
+  const v = sheet_(STORE).getRange('A1:B1').getValues()[0];
+  return { ok: true, app: 'mandalart', rev: Number(v[0]) || 0, data: v[1] ? JSON.parse(v[1]) : null };
+}
+
+function sheet_(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName(name) || ss.insertSheet(name);
+}
+
+function writeView_(d) {
+  const safe = function (s) { s = String(s || ''); return /^[=+\-@]/.test(s) ? "'" + s : s; };
+  const rows = [['핵심목표', '세부목표', '실천과제', '방식', '진행']];
+  d.tasks.forEach(function (list, i) {
+    list.forEach(function (t) {
+      if (!t.t) return;
+      const n = Object.keys(t.log || {}).reduce(function (a, k) { return a + t.log[k]; }, 0);
+      const repeat = t.type === 'repeat';
+      rows.push([safe(d.core), safe(d.subs[i]), safe(t.t), repeat ? '반복' : '한 번',
+        repeat ? n + ' / ' + t.target + '회' : (t.done ? '완료' : '진행 전')]);
+    });
+  });
+  const sh = sheet_(VIEW);
+  sh.clearContents();
+  sh.getRange(1, 1, rows.length, 5).setNumberFormat('@').setValues(rows);
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+</script>
+
+<script>
+(function(){
+  'use strict';
+  const KEY='mandalart.v1', META='mandalart.meta.v1';
+  const AROUND=[0,1,2,3,5,6,7,8]; // 가운데(4)를 뺀 8칸 위치
+  const $=id=>document.getElementById(id);
+
+  // ---------- 데이터 ----------
+  const newTask=()=>({t:'',type:'once',target:10,log:{},done:null});
+  const blank=()=>({v:1,year:2027,core:'',subs:Array(8).fill(''),tasks:Array.from({length:8},()=>Array.from({length:8},newTask))});
+
+  // 불러온 파일·시트 내용을 안전한 형태로 정리
+  function clean(src){
+    const d=blank();
+    if(!src||!Array.isArray(src.subs)||!Array.isArray(src.tasks)) return null;
+    const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+    const ym=v=>typeof v==='string'&&/^\d{4}-\d{2}$/.test(v);
+    const y=parseInt(src.year,10); if(y>=2000&&y<=2100) d.year=y;
+    d.core=str(src.core,30);
+    for(let i=0;i<8;i++){
+      d.subs[i]=str(src.subs[i],30);
+      for(let j=0;j<8;j++){
+        const s=(src.tasks[i]||[])[j]; if(!s) continue;
+        const t=d.tasks[i][j];
+        t.t=str(s.t,40);
+        t.type=s.type==='repeat'?'repeat':'once';
+        t.target=Math.min(999,Math.max(1,parseInt(s.target,10)||10));
+        t.done=ym(s.done)?s.done:null;
+        Object.keys(s.log||{}).forEach(k=>{const n=parseInt(s.log[k],10); if(ym(k)&&n>0) t.log[k]=n;});
+      }
+    }
+    return d;
+  }
+  const load=(k,def)=>{try{return JSON.parse(localStorage.getItem(k))||def}catch(e){return def}};
+  const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){$('sync').textContent='⚠ 이 브라우저에는 저장이 안 됩니다. 백업해 주세요'}};
+
+  let data=clean(load(KEY,null))||blank();
+  let meta=load(META,{url:'',rev:0,dirty:false});
+  const isEmpty=d=>!d.core&&d.subs.every(s=>!s)&&d.tasks.every(l=>l.every(t=>!t.t));
+
+  function changed(){
+    store(KEY,data);
+    if(meta.url){meta.dirty=true; store(META,meta); schedulePush();}
+    render();
+  }
+
+  // ---------- 달성률 ----------
+  const nowYM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+  const count=(t,until)=>Object.keys(t.log).reduce((a,k)=>a+(!until||k<=until?t.log[k]:0),0);
+  function ratio(t,until){
+    if(t.type==='repeat') return Math.min(1,count(t,until)/t.target);
+    return t.done&&(!until||t.done<=until)?1:0;
+  }
+  function average(list,until){
+    const f=list.filter(t=>t.t);
+    return f.length?f.reduce((a,t)=>a+ratio(t,until),0)/f.length:0;
+  }
+  const pct=r=>Math.floor(r*100+1e-9);
+
+  // ---------- 화면 ----------
+  let tab='map', zoom=window.innerWidth<700, focus=4;
+
+  function el(tag,cls,text){const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e;}
+
+  // 격자 한 칸의 정보 (b: 블록 0~8, c: 칸 0~8)
+  function info(b,c){
+    if(b===4&&c===4) return {kind:'core',text:data.core,ph:'핵심목표',p:average(data.tasks.flat())};
+    if(b===4||c===4){
+      const i=AROUND.indexOf(b===4?c:b);
+      return {kind:'sub',i,text:data.subs[i],ph:'세부목표 '+(i+1),p:average(data.tasks[i])};
+    }
+    const i=AROUND.indexOf(b), j=AROUND.indexOf(c), t=data.tasks[i][j];
+    return {kind:'task',i,j,text:t.t,ph:'+',p:t.t?ratio(t):0};
+  }
+
+  function blockEl(b){
+    const wrap=el('div','block');
+    for(let c=0;c<9;c++){
+      const x=info(b,c);
+      const btn=el('button','cell '+(x.kind==='task'?'':x.kind)+(x.text?'':' empty'));
+      btn.appendChild(el('span','',x.text||x.ph));
+      if(x.text&&x.kind!=='core'){
+        const p=pct(x.p);
+        btn.style.background=`linear-gradient(to top,var(--fill) ${p}%,${x.kind==='sub'?'var(--soft)':'var(--card)'} ${p}%)`;
+      }
+      btn.title=x.text?`${x.text} (${pct(x.p)}%)`:x.ph;
+      btn.onclick=()=>{
+        // 크게 보기: 가운데 블록에서 내용이 있는 세부목표를 누르면 그 블록으로 이동
+        if(zoom&&b===4&&c!==4&&x.text){focus=c; render(); return;}
+        edit(x);
+      };
+      wrap.appendChild(btn);
+    }
+    return wrap;
+  }
+
+  function renderMap(){
+    const map=$('map'); map.textContent='';
+    map.className=zoom?'zoom':'grid9';
+    if(zoom) map.appendChild(blockEl(focus));
+    else for(let b=0;b<9;b++) map.appendChild(blockEl(b));
+    $('viewBtn').textContent=zoom?'전체 9×9 보기':'크게 보기';
+    $('backBtn').hidden=!(zoom&&focus!==4);
+    $('mapHint').textContent=zoom&&focus===4
+      ?'빈 칸을 눌러 목표를 쓰고, 적은 세부목표를 누르면 실천과제 칸으로 이동합니다. (세부목표 수정은 이동한 화면의 가운데 칸)'
+      :'칸을 눌러 작성하세요. 진행할수록 칸에 색이 차오릅니다.';
+  }
+
+  function renderCheck(){
+    const root=$('tab-check'); root.textContent='';
+    data.tasks.forEach((list,i)=>{
+      const filled=list.filter(t=>t.t); if(!filled.length) return;
+      const g=el('div','group'), h=el('h3');
+      h.append(el('span','',data.subs[i]||'세부목표 '+(i+1)),el('span','',pct(average(list))+'%'));
+      g.appendChild(h);
+      filled.forEach(t=>{
+        const row=el('div','item'), name=el('div','name',t.t);
+        if(t.type==='repeat'){
+          name.appendChild(el('small','',`${count(t)} / ${t.target}회 · 이번 달 ${t.log[nowYM()]||0}회`));
+          const box=el('div','row count'), minus=el('button','','−'), plus=el('button','primary','+');
+          minus.disabled=!count(t);
+          minus.setAttribute('aria-label','1회 취소'); plus.setAttribute('aria-label','1회 추가');
+          minus.onclick=()=>{ // 가장 최근 기록부터 1회 취소
+            const k=Object.keys(t.log).sort().pop(); if(!k) return;
+            if(--t.log[k]<=0) delete t.log[k]; changed();
+          };
+          plus.onclick=()=>{t.log[nowYM()]=(t.log[nowYM()]||0)+1; changed();};
+          box.append(minus,plus); row.append(name,box);
+        }else{
+          const cb=el('input'); cb.type='checkbox'; cb.checked=!!t.done; cb.setAttribute('aria-label',t.t+' 완료');
+          cb.onchange=()=>{t.done=cb.checked?nowYM():null; changed();};
+          if(t.done) name.appendChild(el('small','',Number(t.done.slice(5))+'월 완료'));
+          row.append(cb,name);
+        }
+        g.appendChild(row);
+      });
+      root.appendChild(g);
+    });
+    if(!root.children.length) root.appendChild(el('p','hint','만다라트 탭에서 실천과제를 먼저 적어 주세요.'));
+  }
+
+  function renderMonth(){
+    const root=$('tab-month'); root.textContent='';
+    const chart=el('div','chart'), all=data.tasks.flat(), now=nowYM();
+    for(let m=1;m<=12;m++){
+      const k=data.year+'-'+String(m).padStart(2,'0');
+      const future=k>now, p=future?0:pct(average(all,k));
+      const col=el('div','col'), stick=el('div','stick');
+      stick.style.height=`calc((100% - 40px) * ${p/100})`;
+      col.append(el('span','',future?'':p+'%'),stick,el('span','',m+'월'));
+      chart.appendChild(col);
+    }
+    root.append(chart,el('p','hint',now<data.year+'-01'?data.year+'년 1월부터 흐름이 표시됩니다. 미리 체크한 기록은 1월에 합산됩니다.':data.year+'년 월말 기준 누적 달성률입니다. 아직 오지 않은 달은 비어 있습니다.'));
+  }
+
+  function render(){
+    const y=$('year');
+    if(!y.options.length||![...y.options].some(o=>+o.value===data.year)){
+      y.textContent='';
+      const base=new Date().getFullYear();
+      [...new Set([base,base+1,base+2,data.year])].sort().forEach(v=>y.add(new Option(v+'년',v)));
+    }
+    y.value=data.year;
+    const p=pct(average(data.tasks.flat()));
+    $('totalPct').textContent=p+'%'; $('totalBar').style.width=p+'%';
+    ['map','check','month'].forEach(n=>$('tab-'+n).hidden=n!==tab);
+    document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+    if(tab==='map') renderMap(); else if(tab==='check') renderCheck(); else renderMonth();
+  }
+
+  // ---------- 팝업 ----------
+  function openModal(html){$('box').innerHTML=html; $('modal').classList.add('on');}
+  function closeModal(){$('modal').classList.remove('on');}
+  $('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal();});
+
+  function choose(title,message,buttons){
+    openModal('<h2></h2><p class="warn"></p><div class="row end"></div>');
+    $('box').querySelector('h2').textContent=title;
+    $('box').querySelector('p').textContent=message;
+    buttons.forEach(([label,fn,primary])=>{
+      const b=el('button',primary?'primary':'',label);
+      b.onclick=()=>{closeModal(); if(fn)fn();};
+      $('box').querySelector('.row').appendChild(b);
+    });
+  }
+
+  function edit(x){
+    const isTask=x.kind==='task';
+    openModal(`<form>
+      <h2></h2>
+      <input type="text" id="fText" maxlength="${isTask?40:30}" autocomplete="off">
+      ${isTask?`
+      <label><input type="radio" name="type" value="once"> 한 번 하면 끝 (예: 자격증 접수)</label>
+      <label><input type="radio" name="type" value="repeat"> 여러 번 반복 (예: 운동)</label>
+      <div id="targetWrap"><label for="fTarget">1년 목표 횟수</label><input type="number" id="fTarget" min="1" max="999"></div>`:''}
+      <div class="row end"><button type="button" id="fCancel">취소</button><button class="primary">저장</button></div>
+    </form>`);
+    $('box').querySelector('h2').textContent=x.kind==='core'?'핵심목표':x.kind==='sub'?'세부목표 '+(x.i+1):'실천과제';
+    const input=$('fText'); input.value=x.text; input.focus();
+    const t=isTask?data.tasks[x.i][x.j]:null;
+    const form=$('box').querySelector('form');
+    if(isTask){
+      form.type.value=t.type; $('fTarget').value=t.target;
+      const toggle=()=>$('targetWrap').hidden=form.type.value!=='repeat';
+      form.addEventListener('change',toggle); toggle();
+    }
+    $('fCancel').onclick=closeModal;
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const v=input.value.trim();
+      if(x.kind==='core') data.core=v;
+      else if(x.kind==='sub') data.subs[x.i]=v;
+      else{
+        t.t=v; t.type=form.type.value;
+        t.target=Math.min(999,Math.max(1,parseInt($('fTarget').value,10)||10));
+        if(!v){t.done=null; t.log={};} // 과제를 지우면 기록도 삭제
+      }
+      closeModal(); changed();
+    };
+  }
+
+  // ---------- 백업 / 불러오기 ----------
+  function download(blob,name){
+    const a=el('a'); a.href=URL.createObjectURL(blob); a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  }
+  $('backupBtn').onclick=()=>download(new Blob([JSON.stringify(data)],{type:'application/json'}),`mandalart-${data.year}-backup.json`);
+  $('restoreBtn').onclick=()=>$('file').click();
+  $('file').onchange=async e=>{
+    const f=e.target.files[0]; e.target.value=''; if(!f) return;
+    let next=null; try{next=clean(JSON.parse(await f.text()))}catch(err){}
+    if(!next) return choose('불러오기 실패','만다라트 백업 파일이 아닙니다.',[['확인',null,true]]);
+    const apply=()=>{data=next; focus=4; changed();};
+    if(isEmpty(data)) apply();
+    else choose('백업 불러오기','지금 화면의 내용이 백업 파일 내용으로 바뀝니다.',[['취소'],['불러오기',apply,true]]);
+  };
+
+  // ---------- 이미지 저장 ----------
+  function wrapText(ctx,text,w,max){
+    const lines=[''];
+    for(const ch of text){
+      if(ctx.measureText(lines[lines.length-1]+ch).width>w){
+        if(lines.length===max){lines[max-1]=lines[max-1].slice(0,-1)+'…'; return lines;}
+        lines.push('');
+      }
+      lines[lines.length-1]+=ch;
+    }
+    return lines;
+  }
+  $('imgBtn').onclick=()=>{
+    const S=2160, pad=60, top=200, gap=24, bs=(S-pad*2-gap*2)/3, cs=(bs-12)/3;
+    const cv=el('canvas'); cv.width=S; cv.height=S+top-pad+20;
+    const ctx=cv.getContext('2d');
+    ctx.fillStyle='#F2F3F5'; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle='#1F2937';
+    ctx.font='bold 68px sans-serif';
+    ctx.fillText(`${data.year}년 만다라트 · 달성률 ${pct(average(data.tasks.flat()))}%`,S/2,105);
+    for(let b=0;b<9;b++) for(let c=0;c<9;c++){
+      const x=info(b,c);
+      const px=pad+(b%3)*(bs+gap)+(c%3)*(cs+6), py=top+Math.floor(b/3)*(bs+gap)+Math.floor(c/3)*(cs+6);
+      ctx.fillStyle=x.kind==='core'?'#1E3A5F':x.kind==='sub'?'#E5E8EE':'#FFFFFF';
+      ctx.fillRect(px,py,cs,cs);
+      if(x.text&&x.kind!=='core'){ctx.fillStyle='#B4C6E0'; ctx.fillRect(px,py+cs*(1-x.p),cs,cs*x.p);}
+      ctx.strokeStyle='#DCDFE5'; ctx.lineWidth=2; ctx.strokeRect(px,py,cs,cs);
+      if(!x.text) continue;
+      ctx.fillStyle=x.kind==='core'?'#FFFFFF':'#1F2937';
+      ctx.font=(x.kind==='task'?'':'bold ')+'34px sans-serif';
+      const lines=wrapText(ctx,x.text,cs-24,4);
+      lines.forEach((l,n)=>ctx.fillText(l,px+cs/2,py+cs/2+(n-(lines.length-1)/2)*42));
+    }
+    cv.toBlob(blob=>download(blob,`mandalart-${data.year}.png`),'image/png');
+  };
+
+  // ---------- 구글 시트 연동 ----------
+  let timer=null, busy=false;
+  const status=t=>$('sync').textContent=t;
+  const validUrl=u=>/^https:\/\/script\.google\.com\/.+\/exec$/.test(u);
+
+  async function api(url,body){
+    // text/plain으로 보내야 CORS 사전요청 없이 Apps Script에 전달됨
+    const res=await fetch(url,body?{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}:{cache:'no-store'});
+    return res.json();
+  }
+  function schedulePush(){clearTimeout(timer); status('시트에 저장 대기…'); timer=setTimeout(push,1500);}
+
+  async function push(force){
+    if(!meta.url) return;
+    if(busy) return schedulePush();
+    busy=true; status('시트에 저장 중…');
+    const sent=JSON.stringify(data);
+    try{
+      const r=await api(meta.url,{data:JSON.parse(sent),baseRev:meta.rev,force:force===true});
+      if(r.ok){
+        meta.rev=r.rev; meta.dirty=JSON.stringify(data)!==sent; store(META,meta);
+        status('구글 시트에 저장됨'); if(meta.dirty) schedulePush();
+      }else if(r.conflict) conflict(r);
+      else status('⚠ 시트 저장 실패');
+    }catch(e){status('⚠ 시트 연결 안 됨 (이 기기에는 저장됨)');}
+    busy=false;
+  }
+
+  function useRemote(r){
+    const next=clean(r.data); if(!next) return;
+    data=next; meta.rev=r.rev; meta.dirty=false;
+    store(KEY,data); store(META,meta); render(); status('구글 시트에서 불러옴');
+  }
+  function conflict(r){
+    status('⚠ 어느 내용을 쓸지 선택해 주세요');
+    choose('내용이 서로 달라요','구글 시트와 이 기기의 내용이 다릅니다. 선택하지 않은 쪽은 사라지니, 걱정되면 닫고 먼저 [백업]을 눌러 주세요.',[
+      ['닫기'],
+      ['이 기기 내용 사용',()=>{meta.rev=r.rev; store(META,meta); push(true);}],
+      ['시트 내용 사용',()=>useRemote(r),true]
+    ]);
+  }
+
+  // 열 때·화면에 돌아올 때 시트의 최신 내용 확인
+  async function pull(){
+    if(!meta.url||busy) return;
+    if($('modal').classList.contains('on')) return;
+    try{
+      const r=await api(meta.url);
+      if(!r.ok) return status('⚠ 시트 불러오기 실패');
+      if(r.rev===meta.rev){ if(meta.dirty) push(); else status('구글 시트에 저장됨'); return; }
+      if(!r.data){meta.rev=r.rev; return push(true);}
+      if(meta.dirty) conflict(r); else useRemote(r);
+    }catch(e){status('⚠ 시트 연결 안 됨 (이 기기에는 저장됨)');}
+  }
+
+  async function connect(url){
+    status('연결 확인 중…');
+    const r=await api(url);
+    if(r.app!=='mandalart') throw new Error('wrong');
+    meta={url,rev:r.rev,dirty:false}; store(META,meta);
+    const remote=r.data&&clean(r.data);
+    closeModal();
+    if(!remote||isEmpty(remote)) push(true);
+    else if(isEmpty(data)||JSON.stringify(remote)===JSON.stringify(data)) useRemote(r);
+    else conflict(r);
+  }
+
+  $('sheetBtn').onclick=()=>{
+    if(meta.url){
+      return choose('구글 시트 연결됨','연결을 해제해도 이 기기와 시트의 내용은 그대로 남습니다.',[
+        ['닫기',null,true],
+        ['연결 해제',()=>{clearTimeout(timer); meta={url:'',rev:0,dirty:false}; store(META,meta); status('이 기기에 저장 중');}]
+      ]);
+    }
+    openModal(`<h2>구글 시트 연결 방법</h2>
+      <p class="warn">처음 한 번만 하면 됩니다. <b>PC에서 진행</b>하는 것을 추천해요.</p>
+      <ol>
+        <li><b>sheets.new</b> 주소로 새 구글 시트를 만듭니다.</li>
+        <li>상단 메뉴 <b>확장 프로그램 → Apps Script</b>를 누릅니다.</li>
+        <li>아래 <b>[코드 복사]</b>를 누른 뒤, Code.gs의 내용을 모두 지우고 붙여넣고 저장(💾)합니다.</li>
+        <li>오른쪽 위 <b>배포 → 새 배포</b> → 톱니바퀴에서 <b>웹 앱</b>을 선택합니다.</li>
+        <li><b>다음 사용자 인증 정보로 실행: 나</b>, <b>액세스 권한이 있는 사용자: 모든 사용자</b>로 두고 <b>배포</b>를 누릅니다.</li>
+        <li><b>액세스 승인</b> → 내 계정 선택 → "Google에서 확인하지 않은 앱" 화면이 나오면 <b>고급 → (프로젝트 이름)(으)로 이동 → 허용</b></li>
+        <li><b>웹 앱 URL</b>(/exec로 끝남)을 복사해 아래에 붙여넣습니다.</li>
+        <li>휴대폰 등 다른 기기에서도 같은 URL을 한 번 붙여넣으면 됩니다.</li>
+      </ol>
+      <div class="row" style="margin-bottom:12px"><button id="copyBtn">코드 복사</button></div>
+      <p class="warn">⚠ 이 URL을 아는 사람은 내용을 보고 바꿀 수 있어요. <b>URL은 공유하지 말고</b>, 민감한 개인정보는 적지 마세요. 회사·학교 계정은 "모든 사용자" 선택이 막혀 있을 수 있으니 개인 계정을 사용하세요.</p>
+      <input type="url" id="fUrl" placeholder="https://script.google.com/macros/s/…/exec">
+      <p class="hint" id="fMsg"></p>
+      <div class="row end"><button id="fCancel">닫기</button><button class="primary" id="fConnect">연결하기</button></div>`);
+    $('fCancel').onclick=closeModal;
+    $('copyBtn').onclick=async e=>{
+      const code=$('gas').textContent.trim();
+      try{await navigator.clipboard.writeText(code);}
+      catch(err){const ta=el('textarea'); ta.value=code; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();}
+      e.target.textContent='복사됨 ✓';
+    };
+    $('fConnect').onclick=async()=>{
+      const url=$('fUrl').value.trim();
+      if(!validUrl(url)) return $('fMsg').textContent='script.google.com에서 시작해 /exec로 끝나는 URL을 넣어 주세요.';
+      $('fConnect').disabled=true; $('fMsg').textContent='연결 확인 중…';
+      try{await connect(url);}
+      catch(e){
+        status('이 기기에 저장 중');
+        if($('fMsg')){$('fMsg').textContent='연결하지 못했어요. URL과 "모든 사용자" 설정을 확인해 주세요.'; $('fConnect').disabled=false;}
+      }
+    };
+  };
+
+  // ---------- 시작 ----------
+  document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab; render();});
+  $('viewBtn').onclick=()=>{zoom=!zoom; focus=4; render();};
+  $('backBtn').onclick=()=>{focus=4; render();};
+  $('year').onchange=e=>{data.year=+e.target.value; changed();};
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
+  render(); pull();
+})();
+</script>
+</body>
+</html>
