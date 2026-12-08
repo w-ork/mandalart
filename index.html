@@ -4,29 +4,37 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>신년 만다라트 계획표</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="만다라트">
+<meta name="theme-color" content="#F2F3F5">
 <style>
   :root{
     --bg:#F2F3F5; --card:#FFFFFF; --line:#DCDFE5; --ink:#1F2937; --sub:#6B7280;
-    --navy:#1E3A5F; --soft:#E5E8EE; --fill:#B4C6E0; --accent:#2F5588;
+    --navy:#1E3A5F; --soft:#E5E8EE; --fill:#B4C6E0; --accent:#2F5588; --edge:#8C9BB3; --on:#FFFFFF;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;line-height:1.5;padding-bottom:40px}
   .wrap{max-width:860px;margin:0 auto;padding:16px}
   button,input,select{font:inherit;color:inherit}
   button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px}
-  button.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+  button.primary{background:var(--navy);border-color:var(--navy);color:var(--on)}
   button:disabled{opacity:.4;cursor:default}
   header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
   h1{font-size:20px}
   h1 select{border:0;background:var(--soft);border-radius:8px;padding:2px 6px}
   #sync{font-size:12px;color:var(--sub)}
+  .themes{display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px;flex-wrap:wrap}
+  .themes button{width:28px;height:28px;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+  .themes button.on{box-shadow:0 0 0 2px var(--ink)}
   .total{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
   .total b{font-size:26px;color:var(--accent)}
   .bar{height:10px;background:var(--soft);border-radius:99px;overflow:hidden}
   .bar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .3s}
   .tabs{display:flex;gap:6px;margin-bottom:12px}
   .tabs button{flex:1}
-  .tabs button.on{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:700}
+  .tabs button.on{background:var(--navy);border-color:var(--navy);color:var(--on);font-weight:700}
   .hint{font-size:13px;color:var(--sub);margin:8px 0}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 
@@ -35,10 +43,10 @@
   .block{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
   .cell{aspect-ratio:1;border:1px solid var(--line);border-radius:6px;padding:2px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;line-height:1.25;overflow:hidden;word-break:break-all;background:var(--card)}
   .cell span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
-  .cell.core{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:800}
-  .cell.sub{font-weight:700;border-color:#8C9BB3}
+  .cell.core{background:var(--navy);border-color:var(--navy);color:var(--on);font-weight:800}
+  .cell.sub{font-weight:700;border-color:var(--edge)}
   .cell.empty{color:#A7AEBA}
-  .cell.core.empty{color:#C9D3E3}
+  .cell.core.empty{color:var(--on);opacity:.8}
   .zoom .block{gap:6px;max-width:520px;margin:0 auto}
   .zoom .cell{font-size:14px;border-radius:12px;padding:6px}
 
@@ -67,6 +75,11 @@
   .box ol li{margin-bottom:6px}
   .warn{background:var(--soft);border-radius:10px;padding:10px;font-size:13px;margin-bottom:12px}
   .end{justify-content:flex-end;margin-top:6px}
+  .box .freq{flex-wrap:nowrap}
+  .box .freq select{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}
+  .box .freq span{flex-wrap:nowrap}
+  .box .freq span[hidden]{display:none}
+  .box .freq input[type=number]{width:80px;margin:0}
 </style>
 </head>
 <body>
@@ -75,6 +88,8 @@
     <h1><select id="year" aria-label="연도"></select> 만다라트 계획표</h1>
     <span id="sync">이 기기에 저장 중</span>
   </header>
+
+  <div class="themes" id="themes" role="group" aria-label="테마색"></div>
 
   <div class="total">
     <div>전체 달성률 <b id="totalPct">0%</b></div>
@@ -205,7 +220,13 @@ function json_(obj) {
   const $=id=>document.getElementById(id);
 
   // ---------- 데이터 ----------
-  const newTask=()=>({t:'',type:'once',target:10,log:{},done:null});
+  // 반복 주기별 1년 횟수 (year: 1년 목표 횟수를 직접 입력)
+  const FREQ={day:{label:'매일',per:365},week:{label:'매주',per:52},biweek:{label:'격주(2주마다)',per:26},
+    month:{label:'매월',per:12},quarter:{label:'분기마다',per:4},year:{label:'1년에',per:1}};
+  const MAX={day:1,week:7,biweek:14,month:31,quarter:90,year:999};
+  const timesOf=(freq,v)=>Math.min(MAX[freq],Math.max(1,parseInt(v,10)||1));
+  const freqText=t=>({day:'매일',week:'주 ',biweek:'2주 ',month:'월 ',quarter:'분기 ',year:'연 '})[t.freq]+(t.freq==='day'?'':t.times+'회');
+  const newTask=()=>({t:'',type:'once',freq:'week',times:1,target:52,log:{},done:null});
   const blank=(year=2027)=>({v:1,year,core:'',subs:Array(8).fill(''),tasks:Array.from({length:8},()=>Array.from({length:8},newTask))});
 
   // 불러온 파일·시트 내용을 안전한 형태로 정리
@@ -223,7 +244,9 @@ function json_(obj) {
         const t=d.tasks[i][j];
         t.t=str(s.t,40);
         t.type=s.type==='repeat'?'repeat':'once';
-        t.target=Math.min(999,Math.max(1,parseInt(s.target,10)||10));
+        if(FREQ.hasOwnProperty(s.freq)){t.freq=s.freq; t.times=timesOf(s.freq,s.times);}
+        else if(t.type==='repeat'){t.freq='year'; t.times=timesOf('year',s.target);} // 이전 형식
+        t.target=t.times*FREQ[t.freq].per;
         t.done=ym(s.done)?s.done:null;
         Object.keys(s.log||{}).forEach(k=>{const n=parseInt(s.log[k],10); if(ym(k)&&n>0) t.log[k]=n;});
       }
@@ -276,6 +299,33 @@ function json_(obj) {
     return f.length?f.reduce((a,t)=>a+ratio(t,until),0)/f.length:0;
   }
   const pct=r=>Math.floor(r*100+1e-9);
+
+  // ---------- 테마색 (기기마다 저장) ----------
+  // [이름, 대표색, 강조색, 채움색, 연한 배경, 테두리, 대표색 위 글자색]
+  const THEMES={
+    red:['빨강','#C81E1E','#C81E1E','#F6B4B4','#FBE9E9','#E08C8C','#FFFFFF'],
+    orange:['주황','#EA6A00','#D45F00','#FFC680','#FFF0DC','#F0A35C','#FFFFFF'],
+    yellow:['노랑','#FACC15','#A87C00','#FDE57A','#FEF8D8','#E3BE2E','#1F2937'],
+    green:['초록','#1F7A45','#1F7A45','#ABDDBC','#E6F4EA','#79B891','#FFFFFF'],
+    blue:['파랑','#1D6FD6','#1D6FD6','#AFD0F7','#E7F1FD','#7FAEE8','#FFFFFF'],
+    navy:['남색','#1E3A5F','#2F5588','#B4C6E0','#E5E8EE','#8C9BB3','#FFFFFF'],
+    purple:['보라','#6D3BB5','#6D3BB5','#CEBBEE','#F0EAFA','#A98BD8','#FFFFFF']
+  };
+  const THEMEKEY='mandalart.theme';
+  let theme=load(THEMEKEY,'navy'); if(!THEMES.hasOwnProperty(theme)) theme='navy';
+  function applyTheme(){
+    const [,main,accent,fill,soft,edge,on]=THEMES[theme];
+    const set=(k,v)=>document.documentElement.style.setProperty(k,v);
+    set('--navy',main); set('--accent',accent); set('--fill',fill); set('--soft',soft); set('--edge',edge); set('--on',on);
+    const box=$('themes'); box.textContent='';
+    Object.keys(THEMES).forEach(k=>{
+      const b=el('button',k===theme?'on':'');
+      b.style.background=THEMES[k][1]; b.title=THEMES[k][0];
+      b.setAttribute('aria-label',THEMES[k][0]); b.setAttribute('aria-pressed',k===theme);
+      b.onclick=()=>{theme=k; store(THEMEKEY,k); applyTheme();};
+      box.appendChild(b);
+    });
+  }
 
   // ---------- 화면 ----------
   let tab='map', zoom=window.innerWidth<700, focus=4;
@@ -336,7 +386,7 @@ function json_(obj) {
       filled.forEach(t=>{
         const row=el('div','item'), name=el('div','name',t.t);
         if(t.type==='repeat'){
-          name.appendChild(el('small','',`${count(t)} / ${t.target}회 · 이번 달 ${t.log[nowYM()]||0}회`));
+          name.appendChild(el('small','',`${freqText(t)} · ${count(t)} / ${t.target}회 · 이번 달 ${t.log[nowYM()]||0}회`));
           const box=el('div','row count'), minus=el('button','','−'), plus=el('button','primary','+');
           minus.disabled=!count(t);
           minus.setAttribute('aria-label','1회 취소'); plus.setAttribute('aria-label','1회 추가');
@@ -409,7 +459,13 @@ function json_(obj) {
       ${isTask?`
       <label><input type="radio" name="type" value="once"> 한 번 하면 끝 (예: 자격증 접수)</label>
       <label><input type="radio" name="type" value="repeat"> 여러 번 반복 (예: 운동)</label>
-      <div id="targetWrap"><label for="fTarget">1년 목표 횟수</label><input type="number" id="fTarget" min="1" max="999"></div>`:''}
+      <div id="targetWrap">
+        <div class="row freq">
+          <select id="fFreq" aria-label="반복 주기"></select>
+          <span id="timesWrap" class="row"><input type="number" id="fTimes" min="1" aria-label="횟수"> 회</span>
+        </div>
+        <p class="hint" id="fSum"></p>
+      </div>`:''}
       <div class="row end"><button type="button" id="fCancel">취소</button><button class="primary">저장</button></div>
     </form>`);
     $('box').querySelector('h2').textContent=x.kind==='core'?'핵심목표':x.kind==='sub'?'세부목표 '+(x.i+1):'실천과제';
@@ -417,9 +473,17 @@ function json_(obj) {
     const t=isTask?data.tasks[x.i][x.j]:null;
     const form=$('box').querySelector('form');
     if(isTask){
-      form.type.value=t.type; $('fTarget').value=t.target;
-      const toggle=()=>$('targetWrap').hidden=form.type.value!=='repeat';
-      form.addEventListener('change',toggle); toggle();
+      form.type.value=t.type;
+      Object.keys(FREQ).forEach(k=>$('fFreq').add(new Option(FREQ[k].label,k)));
+      $('fFreq').value=t.freq; $('fTimes').value=t.times;
+      const toggle=()=>{
+        const f=$('fFreq').value;
+        $('targetWrap').hidden=form.type.value!=='repeat';
+        $('timesWrap').hidden=f==='day';
+        $('fTimes').max=MAX[f]; $('fTimes').disabled=f==='day'||form.type.value!=='repeat';
+        $('fSum').textContent=`1년 목표: ${timesOf(f,$('fTimes').value)*FREQ[f].per}회`;
+      };
+      form.addEventListener('change',toggle); form.addEventListener('input',toggle); toggle();
     }
     $('fCancel').onclick=closeModal;
     form.onsubmit=e=>{
@@ -429,7 +493,8 @@ function json_(obj) {
       else if(x.kind==='sub') data.subs[x.i]=v;
       else{
         t.t=v; t.type=form.type.value;
-        t.target=Math.min(999,Math.max(1,parseInt($('fTarget').value,10)||10));
+        t.freq=$('fFreq').value; t.times=timesOf(t.freq,$('fTimes').value);
+        t.target=t.times*FREQ[t.freq].per;
         if(!v){t.done=null; t.log={};} // 과제를 지우면 기록도 삭제
       }
       closeModal(); changed();
@@ -509,6 +574,7 @@ function json_(obj) {
     return lines;
   }
   $('imgBtn').onclick=()=>{
+    const [,main,,fill,soft,,on]=THEMES[theme];
     const S=2160, pad=60, top=200, gap=24, bs=(S-pad*2-gap*2)/3, cs=(bs-12)/3;
     const cv=el('canvas'); cv.width=S; cv.height=S+top-pad+20;
     const ctx=cv.getContext('2d');
@@ -519,12 +585,12 @@ function json_(obj) {
     for(let b=0;b<9;b++) for(let c=0;c<9;c++){
       const x=info(b,c);
       const px=pad+(b%3)*(bs+gap)+(c%3)*(cs+6), py=top+Math.floor(b/3)*(bs+gap)+Math.floor(c/3)*(cs+6);
-      ctx.fillStyle=x.kind==='core'?'#1E3A5F':x.kind==='sub'?'#E5E8EE':'#FFFFFF';
+      ctx.fillStyle=x.kind==='core'?main:x.kind==='sub'?soft:'#FFFFFF';
       ctx.fillRect(px,py,cs,cs);
-      if(x.text&&x.kind!=='core'){ctx.fillStyle='#B4C6E0'; ctx.fillRect(px,py+cs*(1-x.p),cs,cs*x.p);}
+      if(x.text&&x.kind!=='core'){ctx.fillStyle=fill; ctx.fillRect(px,py+cs*(1-x.p),cs,cs*x.p);}
       ctx.strokeStyle='#DCDFE5'; ctx.lineWidth=2; ctx.strokeRect(px,py,cs,cs);
       if(!x.text) continue;
-      ctx.fillStyle=x.kind==='core'?'#FFFFFF':'#1F2937';
+      ctx.fillStyle=x.kind==='core'?on:'#1F2937';
       ctx.font=(x.kind==='task'?'':'bold ')+'34px sans-serif';
       const lines=wrapText(ctx,x.text,cs-24,4);
       lines.forEach((l,n)=>ctx.fillText(l,px+cs/2,py+cs/2+(n-(lines.length-1)/2)*42));
@@ -657,7 +723,7 @@ function json_(obj) {
     selectYear(+e.target.value); focus=4; saveLocal(); render();
   };
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
-  render(); pull();
+  applyTheme(); render(); pull();
 })();
 </script>
 </body>
