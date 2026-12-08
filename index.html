@@ -131,12 +131,19 @@ function doPost(e) {
     if (!req.force && req.baseRev !== now.rev) {
       return json_({ ok: false, conflict: true, rev: now.rev, data: now.data });
     }
-    const text = JSON.stringify(req.data);
-    if (!req.data || text.length > 49000) return json_({ ok: false, error: '저장할 수 없는 내용입니다' });
+    if (!req.data || !req.data.years) return json_({ ok: false, error: '저장할 수 없는 내용입니다' });
+    // 연도마다 한 줄씩 저장 (셀 글자 수 제한 대비)
+    const rows = Object.keys(req.data.years).map(function (y) { return [y, JSON.stringify(req.data.years[y])]; });
+    if (!rows.length || rows.some(function (r) { return r[1].length > 49000; })) {
+      return json_({ ok: false, error: '저장할 수 없는 내용입니다' });
+    }
     const rev = now.rev + 1;
-    sheet_(STORE).getRange('A1:B1').setValues([[rev, text]]);
+    const sh = sheet_(STORE);
+    sh.clearContents();
+    sh.getRange(1, 1, 1, 2).setValues([[rev, 'v2']]);
+    sh.getRange(2, 1, rows.length, 2).setValues(rows);
     writeView_(req.data);
-    return json_({ ok: true, rev: rev });
+    return json_({ ok: true, ver: 2, rev: rev });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
   } finally {
@@ -145,8 +152,18 @@ function doPost(e) {
 }
 
 function read_() {
-  const v = sheet_(STORE).getRange('A1:B1').getValues()[0];
-  return { ok: true, app: 'mandalart', rev: Number(v[0]) || 0, data: v[1] ? JSON.parse(v[1]) : null };
+  const sh = sheet_(STORE);
+  const last = Math.max(sh.getLastRow(), 1);
+  const v = sh.getRange(1, 1, last, 2).getValues();
+  const years = {};
+  // 이전 버전(B1에 1개 연도 저장) 내용도 읽어옴
+  if (v[0][1] && v[0][1] !== 'v2') {
+    const old = JSON.parse(v[0][1]);
+    years[old.year] = old;
+  }
+  v.slice(1).forEach(function (r) { if (r[0] && r[1]) years[r[0]] = JSON.parse(r[1]); });
+  return { ok: true, app: 'mandalart', ver: 2, rev: Number(v[0][0]) || 0,
+    data: Object.keys(years).length ? { v: 2, years: years } : null };
 }
 
 function sheet_(name) {
@@ -156,19 +173,22 @@ function sheet_(name) {
 
 function writeView_(d) {
   const safe = function (s) { s = String(s || ''); return /^[=+\-@]/.test(s) ? "'" + s : s; };
-  const rows = [['핵심목표', '세부목표', '실천과제', '방식', '진행']];
-  d.tasks.forEach(function (list, i) {
-    list.forEach(function (t) {
-      if (!t.t) return;
-      const n = Object.keys(t.log || {}).reduce(function (a, k) { return a + t.log[k]; }, 0);
-      const repeat = t.type === 'repeat';
-      rows.push([safe(d.core), safe(d.subs[i]), safe(t.t), repeat ? '반복' : '한 번',
-        repeat ? n + ' / ' + t.target + '회' : (t.done ? '완료' : '진행 전')]);
+  const rows = [['연도', '핵심목표', '세부목표', '실천과제', '방식', '진행']];
+  Object.keys(d.years).sort().forEach(function (y) {
+    const p = d.years[y];
+    p.tasks.forEach(function (list, i) {
+      list.forEach(function (t) {
+        if (!t.t) return;
+        const n = Object.keys(t.log || {}).reduce(function (a, k) { return a + t.log[k]; }, 0);
+        const repeat = t.type === 'repeat';
+        rows.push([y, safe(p.core), safe(p.subs[i]), safe(t.t), repeat ? '반복' : '한 번',
+          repeat ? n + ' / ' + t.target + '회' : (t.done ? '완료' : '진행 전')]);
+      });
     });
   });
   const sh = sheet_(VIEW);
   sh.clearContents();
-  sh.getRange(1, 1, rows.length, 5).setNumberFormat('@').setValues(rows);
+  sh.getRange(1, 1, rows.length, 6).setNumberFormat('@').setValues(rows);
 }
 
 function json_(obj) {
@@ -179,13 +199,13 @@ function json_(obj) {
 <script>
 (function(){
   'use strict';
-  const KEY='mandalart.v1', META='mandalart.meta.v1';
+  const KEY='mandalart.v2', OLDKEY='mandalart.v1', META='mandalart.meta.v1';
   const AROUND=[0,1,2,3,5,6,7,8]; // 가운데(4)를 뺀 8칸 위치
   const $=id=>document.getElementById(id);
 
   // ---------- 데이터 ----------
   const newTask=()=>({t:'',type:'once',target:10,log:{},done:null});
-  const blank=()=>({v:1,year:2027,core:'',subs:Array(8).fill(''),tasks:Array.from({length:8},()=>Array.from({length:8},newTask))});
+  const blank=(year=2027)=>({v:1,year,core:'',subs:Array(8).fill(''),tasks:Array.from({length:8},()=>Array.from({length:8},newTask))});
 
   // 불러온 파일·시트 내용을 안전한 형태로 정리
   function clean(src){
@@ -209,15 +229,36 @@ function json_(obj) {
     }
     return d;
   }
+  // 연도별 묶음 { v:2, years:{ 2027:{...} } } 형태로 정리 (이전 1개 연도 형식도 허용)
+  function cleanBook(src){
+    if(!src) return null;
+    const years={};
+    if(src.years) Object.keys(src.years).forEach(k=>{
+      const d=/^\d{4}$/.test(k)&&+k>=2000&&+k<=2100&&clean(src.years[k]);
+      if(d){d.year=+k; years[d.year]=d;}
+    });
+    else{const d=clean(src); if(d) years[d.year]=d;}
+    return Object.keys(years).length?{v:2,years}:null;
+  }
   const load=(k,def)=>{try{return JSON.parse(localStorage.getItem(k))||def}catch(e){return def}};
   const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){$('sync').textContent='⚠ 이 브라우저에는 저장이 안 됩니다. 백업해 주세요'}};
 
-  let data=clean(load(KEY,null))||blank();
+  const saved=load(KEY,null)||load(OLDKEY,null);
+  let book=cleanBook(saved)||{v:2,years:{2027:blank()}};
+  let data; // 지금 보고 있는 연도의 만다라트
+  function selectYear(y){
+    const keys=Object.keys(book.years).map(Number);
+    const pick=[y,2027,Math.max(...keys)].find(v=>book.years[v]);
+    data=book.years[pick];
+  }
+  selectYear(saved&&(saved.current||saved.year));
+  const saveLocal=()=>store(KEY,{v:2,current:data.year,years:book.years});
   let meta=load(META,{url:'',rev:0,dirty:false});
-  const isEmpty=d=>!d.core&&d.subs.every(s=>!s)&&d.tasks.every(l=>l.every(t=>!t.t));
+  const isBlank=d=>!d.core&&d.subs.every(s=>!s)&&d.tasks.every(l=>l.every(t=>!t.t));
+  const isEmpty=b=>Object.values(b.years).every(isBlank);
 
   function changed(){
-    store(KEY,data);
+    saveLocal();
     if(meta.url){meta.dirty=true; store(META,meta); schedulePush();}
     render();
   }
@@ -332,12 +373,9 @@ function json_(obj) {
   }
 
   function render(){
-    const y=$('year');
-    if(!y.options.length||![...y.options].some(o=>+o.value===data.year)){
-      y.textContent='';
-      const base=new Date().getFullYear();
-      [...new Set([base,base+1,base+2,data.year])].sort().forEach(v=>y.add(new Option(v+'년',v)));
-    }
+    const y=$('year'); y.textContent='';
+    Object.keys(book.years).sort().forEach(v=>y.add(new Option(v+'년',v)));
+    y.add(new Option('+ 연도 추가','add'));
     y.value=data.year;
     const p=pct(average(data.tasks.flat()));
     $('totalPct').textContent=p+'%'; $('totalBar').style.width=p+'%';
@@ -397,21 +435,53 @@ function json_(obj) {
     };
   }
 
+  // ---------- 연도 추가 ----------
+  function addYear(){
+    let next=Math.max(...Object.keys(book.years).map(Number))+1;
+    next=Math.min(next,2100);
+    openModal(`<form>
+      <h2>연도 추가</h2>
+      <input type="number" id="fYear" min="2000" max="2100" required aria-label="추가할 연도">
+      <label><input type="radio" name="start" value="blank" checked> 빈 칸으로 시작</label>
+      <label><input type="radio" name="start" value="copy"> <span id="copyLabel"></span></label>
+      <p class="hint" id="yMsg"></p>
+      <div class="row end"><button type="button" id="fCancel">취소</button><button class="primary">추가</button></div>
+    </form>`);
+    $('fYear').value=next;
+    $('copyLabel').textContent=`${data.year}년 목표 복사 (체크 기록은 초기화)`;
+    $('fCancel').onclick=closeModal;
+    const form=$('box').querySelector('form');
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const y=parseInt($('fYear').value,10);
+      if(book.years[y]) return $('yMsg').textContent=y+'년은 이미 있어요.';
+      const plan=form.start.value==='copy'?clean(data):blank();
+      plan.year=y;
+      plan.tasks.flat().forEach(t=>{t.log={}; t.done=null;});
+      book.years[y]=plan; data=plan; focus=4; closeModal(); changed();
+    };
+  }
+
   // ---------- 백업 / 불러오기 ----------
   function download(blob,name){
     const a=el('a'); a.href=URL.createObjectURL(blob); a.download=name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),3000);
   }
-  $('backupBtn').onclick=()=>download(new Blob([JSON.stringify(data)],{type:'application/json'}),`mandalart-${data.year}-backup.json`);
+  $('backupBtn').onclick=()=>download(new Blob([JSON.stringify(book)],{type:'application/json'}),'mandalart-backup.json');
   $('restoreBtn').onclick=()=>$('file').click();
   $('file').onchange=async e=>{
     const f=e.target.files[0]; e.target.value=''; if(!f) return;
-    let next=null; try{next=clean(JSON.parse(await f.text()))}catch(err){}
+    let src=null, next=null; try{src=JSON.parse(await f.text()); next=cleanBook(src);}catch(err){}
     if(!next) return choose('불러오기 실패','만다라트 백업 파일이 아닙니다.',[['확인',null,true]]);
-    const apply=()=>{data=next; focus=4; changed();};
-    if(isEmpty(data)) apply();
-    else choose('백업 불러오기','지금 화면의 내용이 백업 파일 내용으로 바뀝니다.',[['취소'],['불러오기',apply,true]]);
+    const single=!src.years; // 이전 형식 백업은 해당 연도만 교체
+    const apply=()=>{
+      if(single) Object.assign(book.years,next.years); else book.years=next.years;
+      selectYear(single?Number(Object.keys(next.years)[0]):src.current||data.year);
+      focus=4; changed();
+    };
+    if(isEmpty(book)) apply();
+    else choose('백업 불러오기',single?Object.keys(next.years)[0]+'년 내용이 백업 파일 내용으로 바뀝니다.':'모든 연도의 내용이 백업 파일 내용으로 바뀝니다.',[['취소'],['불러오기',apply,true]]);
   };
 
   // ---------- 이미지 저장 ----------
@@ -466,11 +536,13 @@ function json_(obj) {
     if(!meta.url) return;
     if(busy) return schedulePush();
     busy=true; status('시트에 저장 중…');
-    const sent=JSON.stringify(data);
+    const sent=JSON.stringify(book);
     try{
+      // 이전 버전 코드에는 저장하지 않음
+      if((await api(meta.url)).ver!==2){busy=false; return oldScript();}
       const r=await api(meta.url,{data:JSON.parse(sent),baseRev:meta.rev,force:force===true});
       if(r.ok){
-        meta.rev=r.rev; meta.dirty=JSON.stringify(data)!==sent; store(META,meta);
+        meta.rev=r.rev; meta.dirty=JSON.stringify(book)!==sent; store(META,meta);
         status('구글 시트에 저장됨'); if(meta.dirty) schedulePush();
       }else if(r.conflict) conflict(r);
       else status('⚠ 시트 저장 실패');
@@ -478,10 +550,12 @@ function json_(obj) {
     busy=false;
   }
 
+  const oldScript=()=>status('⚠ 시트의 Apps Script 코드를 새 버전으로 교체해 주세요');
+
   function useRemote(r){
-    const next=clean(r.data); if(!next) return;
-    data=next; meta.rev=r.rev; meta.dirty=false;
-    store(KEY,data); store(META,meta); render(); status('구글 시트에서 불러옴');
+    const next=cleanBook(r.data); if(!next) return;
+    book=next; selectYear(data.year); meta.rev=r.rev; meta.dirty=false;
+    saveLocal(); store(META,meta); render(); status('구글 시트에서 불러옴');
   }
   function conflict(r){
     status('⚠ 어느 내용을 쓸지 선택해 주세요');
@@ -499,6 +573,7 @@ function json_(obj) {
     try{
       const r=await api(meta.url);
       if(!r.ok) return status('⚠ 시트 불러오기 실패');
+      if(r.ver!==2) return oldScript();
       if(r.rev===meta.rev){ if(meta.dirty) push(); else status('구글 시트에 저장됨'); return; }
       if(!r.data){meta.rev=r.rev; return push(true);}
       if(meta.dirty) conflict(r); else useRemote(r);
@@ -509,11 +584,12 @@ function json_(obj) {
     status('연결 확인 중…');
     const r=await api(url);
     if(r.app!=='mandalart') throw new Error('wrong');
+    if(r.ver!==2) throw new Error('old');
     meta={url,rev:r.rev,dirty:false}; store(META,meta);
-    const remote=r.data&&clean(r.data);
+    const remote=r.data&&cleanBook(r.data);
     closeModal();
     if(!remote||isEmpty(remote)) push(true);
-    else if(isEmpty(data)||JSON.stringify(remote)===JSON.stringify(data)) useRemote(r);
+    else if(isEmpty(book)||JSON.stringify(remote)===JSON.stringify(book)) useRemote(r);
     else conflict(r);
   }
 
@@ -555,7 +631,7 @@ function json_(obj) {
       try{await connect(url);}
       catch(e){
         status('이 기기에 저장 중');
-        if($('fMsg')){$('fMsg').textContent='연결하지 못했어요. URL과 "모든 사용자" 설정을 확인해 주세요.'; $('fConnect').disabled=false;}
+        if($('fMsg')){$('fMsg').textContent=e.message==='old'?'Apps Script가 이전 버전이에요. [코드 복사]로 교체한 뒤 배포 → 배포 관리 → 수정 → 새 버전으로 다시 배포해 주세요.':'연결하지 못했어요. URL과 "모든 사용자" 설정을 확인해 주세요.'; $('fConnect').disabled=false;}
       }
     };
   };
@@ -564,7 +640,10 @@ function json_(obj) {
   document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab; render();});
   $('viewBtn').onclick=()=>{zoom=!zoom; focus=4; render();};
   $('backBtn').onclick=()=>{focus=4; render();};
-  $('year').onchange=e=>{data.year=+e.target.value; changed();};
+  $('year').onchange=e=>{
+    if(e.target.value==='add'){e.target.value=data.year; return addYear();}
+    selectYear(+e.target.value); focus=4; saveLocal(); render();
+  };
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull();});
   render(); pull();
 })();
