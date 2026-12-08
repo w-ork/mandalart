@@ -104,6 +104,7 @@
     <button id="backupBtn">백업</button>
     <button id="restoreBtn">불러오기</button>
     <button id="sheetBtn">구글 시트 연결(선택)</button>
+    <button id="resetBtn">초기화</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
   <p class="hint">작성한 내용은 이 브라우저에만 저장됩니다. 방문 기록·사이트 데이터를 지우면 사라지니 가끔 백업해 주세요. 카카오톡 안에서 열었다면 Chrome이나 Safari로 열어 주세요.</p>
@@ -461,6 +462,17 @@ function json_(obj) {
       book.years[y]=plan; data=plan; focus=4; closeModal(); changed();
     };
   }
+
+  // ---------- 초기화 (지금 보는 연도만) ----------
+  $('resetBtn').onclick=()=>{
+    const y=data.year;
+    choose(y+'년 초기화',
+      y+'년만 지워지고 다른 연도는 그대로입니다. 지운 내용은 되돌릴 수 없으니, 필요하면 닫고 먼저 [백업]을 눌러 주세요.'+(meta.url?' 연결된 구글 시트에도 반영됩니다.':''),[
+      ['취소',null,true],
+      ['체크 기록만 지우기',()=>{data.tasks.flat().forEach(t=>{t.log={}; t.done=null;}); changed();}],
+      ['전부 지우기',()=>{data=book.years[y]=blank(y); focus=4; changed();}]
+    ]);
+  };
 
   // ---------- 백업 / 불러오기 ----------
   function download(blob,name){
